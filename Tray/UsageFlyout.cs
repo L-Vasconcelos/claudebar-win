@@ -7,8 +7,15 @@ namespace ClaudeBarWin.Tray;
 
 /// <summary>
 /// Painel que abre no clique: 5h e 7d com reset, Opus/Sonnet, fonte e hora da leitura, e botão
-/// de atualizar. Fecha ao perder o foco ou com Esc. Tudo desenhado à mão no estilo dos flyouts
-/// do Windows 11; medidas em px de projeto passadas por <see cref="Dpi.Scale"/>.
+/// de atualizar. Tudo desenhado à mão no estilo dos flyouts do Windows 11; medidas em px de
+/// projeto passadas por <see cref="Dpi.Scale"/>.
+/// <para>
+/// Abre <b>sem roubar o foco</b>, como os flyouts do Windows. Ativar uma janela faz a barra de
+/// tarefas se reorganizar, e os widgets desenhados sobre ela (os anéis e as baterias do
+/// status_bateria) piscam até se reafirmarem por cima. Sem foco não existe "perdeu o foco",
+/// então um timer leve, ligado só enquanto o painel está aberto, fecha ao clicar fora, apertar
+/// Esc ou trocar de janela.
+/// </para>
 /// </summary>
 internal sealed class UsageFlyout : Form
 {
@@ -24,6 +31,8 @@ internal sealed class UsageFlyout : Form
     private bool _opensUp;
     private Rectangle _refreshRect;
     private DateTime _hiddenAtUtc = DateTime.MinValue;
+    private IntPtr _foregroundAtOpen;
+    private readonly System.Windows.Forms.Timer _watch = new() { Interval = 50 };
 
     public event EventHandler? RefreshRequested;
 
@@ -33,10 +42,22 @@ internal sealed class UsageFlyout : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
-        KeyPreview = true;
         DoubleBuffered = true;
         Text = "Uso do Claude";
         AccessibleName = "Uso do Claude";
+        _watch.Tick += (_, _) => CheckDismiss();
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW;
+            return cp;
+        }
     }
 
     /// <summary>Fechou há menos de 400 ms: o clique que o fechou não deve reabri-lo.</summary>
@@ -69,10 +90,39 @@ internal sealed class UsageFlyout : Form
         int y = barAtTop ? bar.Bottom + margin : bar.Top - h - margin;
         Bounds = new Rectangle(x, y, w, h);
 
+        _foregroundAtOpen = Native.GetForegroundWindow();
+        ResetInputState();
         Show();
         ApplyChrome();
-        Activate();
         Invalidate();
+        _watch.Start();
+    }
+
+    /// <summary>Fecha ao clicar fora, apertar Esc ou trocar de janela (Alt+Tab, Win…).</summary>
+    private void CheckDismiss()
+    {
+        if (!Visible) { _watch.Stop(); return; }
+        // Avalia as três teclas sempre (sem curto-circuito) para zerar o "apertado desde a última consulta" de todas.
+        bool left = PressedSinceLastCheck(Native.VK_LBUTTON);
+        bool right = PressedSinceLastCheck(Native.VK_RBUTTON);
+        bool middle = PressedSinceLastCheck(Native.VK_MBUTTON);
+        if (((left || right || middle) && !Bounds.Contains(Cursor.Position))
+            || PressedSinceLastCheck(Native.VK_ESCAPE)
+            || Native.GetForegroundWindow() != _foregroundAtOpen)
+            HidePanel();
+    }
+
+    /// <summary>
+    /// Tecla/botão apertado agora ou desde a última consulta: pega cliques e toques mais curtos
+    /// que o intervalo do timer.
+    /// </summary>
+    private static bool PressedSinceLastCheck(int vk) => (Native.GetAsyncKeyState(vk) & 0x8001) != 0;
+
+    /// <summary>Zera o "apertado desde a última consulta", para o clique que abriu o painel não contar.</summary>
+    private static void ResetInputState()
+    {
+        foreach (var vk in new[] { Native.VK_LBUTTON, Native.VK_RBUTTON, Native.VK_MBUTTON, Native.VK_ESCAPE })
+            Native.GetAsyncKeyState(vk);
     }
 
     private void ApplyChrome()
@@ -93,27 +143,18 @@ internal sealed class UsageFlyout : Form
             : new Rectangle(Left, Top, Width, h);
     }
 
-    protected override void OnDeactivate(EventArgs e)
-    {
-        base.OnDeactivate(e);
-        HidePanel();
-    }
-
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-    {
-        if (keyData == Keys.Escape)
-        {
-            HidePanel();
-            return true;
-        }
-        return base.ProcessCmdKey(ref msg, keyData);
-    }
-
     public void HidePanel()
     {
+        _watch.Stop();
         if (!Visible) return;
         _hiddenAtUtc = DateTime.UtcNow;
         Hide();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _watch.Dispose();
+        base.Dispose(disposing);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
