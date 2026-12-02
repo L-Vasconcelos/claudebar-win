@@ -1,7 +1,6 @@
-#requires -Version 7
-# Release do ClaudeBar: versão no csproj -> publish -> instalador Inno -> (release no GitHub).
-# Uso:  pwsh scripts/release.ps1 -Version 0.4.0
-#       pwsh scripts/release.ps1 -Version 0.4.0 -Publish   (sobe a release no GitHub do repositório atual)
+﻿# Release do ClaudeBar: versão no csproj -> testes -> publish -> instalador -> (release no GitHub).
+# Uso:  powershell -File scripts/release.ps1 -Version 0.4.0
+#       powershell -File scripts/release.ps1 -Version 0.4.0 -Publish   (cria a release no GitHub com o instalador)
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$Version,
@@ -18,30 +17,34 @@ $iscc = @(
     "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
     "C:\Program Files\Inno Setup 6\ISCC.exe"
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) não encontrado." }
+if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) não encontrado. Instale com: winget install JRSoftware.InnoSetup --scope user" }
 
 # 1) Versão no csproj
-(Get-Content $csproj -Raw) -replace '<Version>[\d.]+</Version>', "<Version>$Version</Version>" |
-    Set-Content $csproj -NoNewline
+$xml = [IO.File]::ReadAllText($csproj)
+[IO.File]::WriteAllText($csproj, ($xml -replace '<Version>[\d.]+</Version>', "<Version>$Version</Version>"))
 Write-Host "Versão -> $Version"
 
-# 2) Publish self-contained, arquivo único
+# 2) Testes
+& $dotnet test (Join-Path $repo "ClaudeBarWin.Tests\ClaudeBarWin.Tests.csproj") --nologo -v quiet
+if ($LASTEXITCODE) { throw "testes falharam" }
+
+# 3) Publish self-contained, arquivo único (quem recebe não precisa instalar o .NET)
 & $dotnet publish $csproj -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
     -o (Join-Path $repo "publish") --nologo -v minimal
 if ($LASTEXITCODE) { throw "publish falhou" }
 
-# 3) Instalador
+# 4) Instalador
 New-Item -ItemType Directory -Force $dist | Out-Null
 Get-ChildItem "$dist\*.exe" -ErrorAction SilentlyContinue | Remove-Item -Force
-& $iscc (Join-Path $repo "installer\ClaudeBarWin.iss") "/DMyVersion=$Version"
+& $iscc /Q (Join-Path $repo "installer\ClaudeBarWin.iss") "/DMyVersion=$Version"
 if ($LASTEXITCODE) { throw "ISCC falhou" }
-$setup = Join-Path $dist "ClaudeBarWin-Setup-$Version.exe"
-Write-Host "OK -> $setup"
+$setup = Join-Path $dist "ClaudeBar-Setup-$Version.exe"
+Write-Host ("OK -> {0} ({1:N1} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
 
-# 4) Release no GitHub (só com -Publish)
+# 5) Release no GitHub (só com -Publish)
 if ($Publish) {
-    gh release create "v$Version" $setup --title "v$Version" --notes "ClaudeBar v$Version"
+    gh release create "v$Version" $setup --title "ClaudeBar $Version" --notes "Instalador do ClaudeBar $Version para Windows 10/11 (x64)."
 } else {
     Write-Host "DRY-RUN: nada enviado. Confira $dist e rode de novo com -Publish." -ForegroundColor Yellow
 }
