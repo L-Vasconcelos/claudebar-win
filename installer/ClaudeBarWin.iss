@@ -36,10 +36,10 @@ Name: "{userdesktop}\ClaudeBar"; Filename: "{app}\ClaudeBarWin.exe"; Tasks: desk
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; Flags: unchecked
 
 [Run]
-; Relanzar tras instalar (interactivo y silencioso/auto-update).
+; Abre o app depois de instalar.
 Filename: "{app}\ClaudeBarWin.exe"; Description: "Iniciar ClaudeBar"; Flags: nowait postinstall skipifsilent runascurrentuser
 Filename: "{app}\ClaudeBarWin.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallDelete]
-; Solo limpia la carpeta de la app. NO toca %APPDATA%\ClaudeBarWin (config/history.db).
+; Só limpa a pasta do app. Não toca em %APPDATA%\ClaudeBarWin (state.json).
 Type: filesandordirs; Name: "{app}"

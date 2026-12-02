@@ -7,9 +7,6 @@
     <UseWindowsForms>true</UseWindowsForms>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- NETSDK1187: locale "JA" mal escrita dentro del paquete NetSparkleUpdater.UI.WinForms.NetCore
-         (llega transitivo por la referencia al proyecto principal). Bug del paquete; silenciado. -->
-    <NoWarn>$(NoWarn);NETSDK1187</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,11 +22,6 @@
   <ItemGroup>
     <!-- ImplicitUsings no inyecta Xunit con net9.0-windows; lo hacemos global para todos los tests. -->
     <Using Include="Xunit" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- T13b: golden file con la respuesta real de models.dev para los tests del catálogo. -->
-    <None Include="TestData\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
