@@ -8,37 +8,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ClaudeBarWin</AssemblyName>
     <RootNamespace>ClaudeBarWin</RootNamespace>
-    <Version>0.3.9</Version>
+    <Version>0.4.0</Version>
     <Product>ClaudeBar for Windows</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <!-- Single-file publish friendly -->
     <SelfContained>false</SelfContained>
-    <!-- NETSDK1187: NetSparkleUpdater.UI.WinForms.NetCore 3.1.0 empaqueta su recurso japonés con la
-         locale "JA" (mayúsculas) y el SDK avisa al normalizarla a "ja". Es un bug del PAQUETE (no
-         nuestro, reportado upstream en NetSparkle); se silencia hasta que publiquen el fix. -->
-    <NoWarn>$(NoWarn);NETSDK1187</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />
-    <PackageReference Include="NetSparkleUpdater.SparkleUpdater" Version="3.1.0" />
-    <PackageReference Include="NetSparkleUpdater.UI.WinForms.NetCore" Version="3.1.0" />
-  </ItemGroup>
-
-  <ItemGroup>
     <InternalsVisibleTo Include="ClaudeBarWin.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="hooks\claudebar-hook.ps1" />
-    <!-- T13b: snapshot de tarifas (models.dev, provider anthropic) — respaldo offline del catálogo. -->
-    <EmbeddedResource Include="Resources\models-pricing-snapshot.json" />
-    <!-- Fontes embutidas: Inter (UI) + JetBrains Mono (números/countdown) -->
-    <EmbeddedResource Include="Resources\Fonts\Inter-Regular.ttf" />
-    <EmbeddedResource Include="Resources\Fonts\Inter-Bold.ttf" />
-    <EmbeddedResource Include="Resources\Fonts\Inter-SemiBold.ttf" />
-    <EmbeddedResource Include="Resources\Fonts\JetBrainsMono-Regular.ttf" />
   </ItemGroup>
 
   <!-- The test project lives in a subfolder; exclude it from the root project's default glob. -->
