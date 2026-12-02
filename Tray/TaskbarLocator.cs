@@ -1,7 +1,9 @@
 namespace ClaudeBarWin.Tray;
 
 /// <summary>Onde desenhar: a barra principal e a borda esquerda livre ao lado da bandeja.</summary>
-internal sealed record TaskbarSpot(Rectangle Bar, int AnchorLeft, int Dpi, bool AtTop, bool Hidden);
+/// <param name="Neighbors">Widgets de outros apps desenhados na barra ao lado (ex.: as baterias).</param>
+internal sealed record TaskbarSpot(Rectangle Bar, int AnchorLeft, int Dpi, bool AtTop, bool Hidden,
+    IReadOnlyList<IntPtr> Neighbors);
 
 /// <summary>
 /// Acha a barra de tarefas principal e o ponto à esquerda da bandeja (seta "^"). Se outros
@@ -31,6 +33,7 @@ internal static class TaskbarLocator
 
         int anchor = notifyRect.Left;
         int scanFrom = notifyRect.Left - NeighborScan;
+        var neighbors = new List<IntPtr>();
         Native.EnumWindows((h, _) =>
         {
             if (h == self || !Native.IsWindowVisible(h)) return true;
@@ -42,13 +45,16 @@ internal static class TaskbarLocator
             var rc = r.ToRectangle();
             bool onBar = rc.Top >= bar.Top - 2 && rc.Bottom <= bar.Bottom + 2 && rc.Width < NeighborScan;
             if (onBar && rc.Right <= notifyRect.Left + 2 && rc.Right >= scanFrom)
+            {
                 anchor = Math.Min(anchor, rc.Left);
+                neighbors.Add(h);
+            }
             return true;
         }, IntPtr.Zero);
 
         int dpi = (int)Native.GetDpiForWindow(tray);
         bool atTop = bar.Top + bar.Height / 2 < screen.Top + screen.Height / 2;
-        return new TaskbarSpot(bar, anchor, dpi, atTop, hidden);
+        return new TaskbarSpot(bar, anchor, dpi, atTop, hidden, neighbors);
     }
 
     /// <summary>App em tela cheia na frente (vídeo, jogo, apresentação) no monitor da barra.</summary>
@@ -56,8 +62,11 @@ internal static class TaskbarLocator
     {
         var fg = Native.GetForegroundWindow();
         if (fg == IntPtr.Zero || !Native.GetWindowRect(fg, out var r)) return false;
+        // Iniciar, pesquisa, bandeja expandida e afins ocupam a tela toda mas não são "tela cheia".
         var cls = Native.ClassName(fg);
-        if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+        if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
+            or "XamlExplorerHostIslandWindow" or "Windows.UI.Core.CoreWindow" or "TopLevelWindowForOverflowXamlIsland")
+            return false;
         var rc = r.ToRectangle();
         return rc.Left <= screen.Left && rc.Top <= screen.Top && rc.Right >= screen.Right && rc.Bottom >= screen.Bottom;
     }
