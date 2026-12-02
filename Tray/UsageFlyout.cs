@@ -106,9 +106,11 @@ internal sealed class UsageFlyout : Form
         bool left = PressedSinceLastCheck(Native.VK_LBUTTON);
         bool right = PressedSinceLastCheck(Native.VK_RBUTTON);
         bool middle = PressedSinceLastCheck(Native.VK_MBUTTON);
+        // O Windows dá o foco à barra de tarefas no próprio clique nos anéis: isso não fecha o painel.
+        var fg = Native.GetForegroundWindow();
         if (((left || right || middle) && !Bounds.Contains(Cursor.Position))
             || PressedSinceLastCheck(Native.VK_ESCAPE)
-            || Native.GetForegroundWindow() != _foregroundAtOpen)
+            || (fg != _foregroundAtOpen && !Native.IsTaskbar(fg)))
             HidePanel();
     }
 

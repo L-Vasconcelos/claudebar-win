@@ -23,6 +23,10 @@ internal sealed class TrayContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _placeTimer = new() { Interval = 250 };
     private readonly System.Windows.Forms.Timer _tickTimer = new() { Interval = 30_000 };
     private readonly System.Windows.Forms.Timer _balloonHide = new() { Interval = 12_000 };
+    private readonly System.Windows.Forms.Timer _raiseAgain = new() { Interval = 15 };
+    private int _raisesLeft;
+    private readonly Native.WinEventProc _onForeground;
+    private readonly IntPtr _foregroundHook;
 
     private Palette _palette = Palette.FromSystem();
     private TaskbarSpot? _spot;
@@ -62,6 +66,25 @@ internal sealed class TrayContext : ApplicationContext
         _pollTimer.Tick += (_, _) => _ = RefreshAsync();
         _placeTimer.Tick += (_, _) => Place();
         _tickTimer.Tick += (_, _) => Render();
+        _raiseAgain.Tick += (_, _) =>
+        {
+            if (--_raisesLeft <= 0) _raiseAgain.Stop();
+            RaiseOverTaskbar();
+        };
+
+        // Quando a barra de tarefas ganha o foco (um clique nela, nos anéis ou nas baterias) ela
+        // passa por cima de tudo que está desenhado nela, às vezes alguns ms depois do aviso.
+        // Voltar na hora e de novo a cada ~15 ms por um instante, e não no próximo ciclo de
+        // 250 ms, é o que evita a piscada.
+        _onForeground = (_, _, _, _, _, _, _) =>
+        {
+            RaiseOverTaskbar();
+            _raisesLeft = 6;
+            _raiseAgain.Stop();
+            _raiseAgain.Start();
+        };
+        _foregroundHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND,
+            IntPtr.Zero, _onForeground, 0, 0, Native.WINEVENT_OUTOFCONTEXT);
 
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -159,8 +182,22 @@ internal sealed class TrayContext : ApplicationContext
             changed = true;
         }
         if (changed) Render();
-        // Com menu ou painel aberto não briga pela ordem das janelas.
-        if (!_menu.Visible && !_flyout.Visible) _strip.KeepOnTop();
+        // Com o menu aberto não briga pela ordem das janelas (ele abre colado aos anéis).
+        if (!_menu.Visible) _strip.KeepOnTop();
+    }
+
+    /// <summary>
+    /// Põe os anéis e os widgets vizinhos (as baterias) de volta acima da barra de tarefas.
+    /// Os vizinhos fazem o mesmo sozinhos, mas só no próximo ciclo deles; até lá ficariam escondidos.
+    /// </summary>
+    private void RaiseOverTaskbar()
+    {
+        if (_fallbackMode || _spot is not { Hidden: false } spot) return;
+        foreach (var h in spot.Neighbors)
+            if (Native.IsWindowVisible(h))
+                Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0,
+                    Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        if (_stripShown && !_menu.Visible) _strip.KeepOnTop();
     }
 
     private void EnterFallback()
@@ -260,6 +297,8 @@ internal sealed class TrayContext : ApplicationContext
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        if (_foregroundHook != IntPtr.Zero) Native.UnhookWinEvent(_foregroundHook);
+        _raiseAgain.Stop();
         _pollTimer.Stop();
         _placeTimer.Stop();
         _tickTimer.Stop();
@@ -275,6 +314,7 @@ internal sealed class TrayContext : ApplicationContext
             _placeTimer.Dispose();
             _tickTimer.Dispose();
             _balloonHide.Dispose();
+            _raiseAgain.Dispose();
             _notify.Dispose();
             _notifyIcon?.Dispose();
             _tooltip.Dispose();
